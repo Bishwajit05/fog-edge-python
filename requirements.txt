@@ -1,0 +1,27 @@
+# ============================================================
+# Fog and Edge Computing Project - Python Dependencies
+# ============================================================
+
+# Web framework
+flask==3.0.3
+flask-cors==4.0.1
+
+# HTTP client (sensors -> fog node, fog node -> backend)
+requests==2.32.3
+
+# Configuration
+pyyaml==6.0.2
+
+# AWS SDK (for SQS + DynamoDB in cloud mode)
+boto3==1.34.144
+botocore==1.34.144
+
+# Data handling
+python-dateutil==2.9.0
+
+# Scheduling / threading utilities (built-in, listed for clarity)
+# threading - stdlib
+# time      - stdlib
+# queue     - stdlib
+# json      - stdlib
+# sqlite3   - stdlib

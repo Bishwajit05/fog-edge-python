@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fog & Edge Computing — IoT Dashboard</title>
+  <!-- Chart.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    /* ---- Reset & Base ---- */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* ---- Header ---- */
+    header {
+      background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
+      border-bottom: 1px solid #2d3748;
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; color: #63b3ed; }
+    header p  { font-size: 0.8rem; color: #718096; }
+    #conn-status {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.8rem;
+    }
+    #conn-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #fc8181; transition: background 0.3s;
+    }
+    #conn-dot.live { background: #68d391; box-shadow: 0 0 8px #68d391; }
+
+    /* ---- Layout ---- */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem 2rem;
+    }
+
+    /* ---- Stats Bar ---- */
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .stat-card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .stat-card .label { font-size: 0.7rem; color: #718096; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-card .value { font-size: 1.8rem; font-weight: 700; margin-top: 0.25rem; }
+
+    /* ---- Sensor Grid ---- */
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+      gap: 1.2rem;
+      margin-bottom: 1.5rem;
+    }
+    .sensor-card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 12px;
+      padding: 1.2rem;
+      transition: border-color 0.3s;
+    }
+    .sensor-card.anomaly { border-color: #fc8181; box-shadow: 0 0 12px rgba(252,129,129,0.2); }
+    .sensor-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.8rem;
+    }
+    .sensor-name {
+      font-size: 1rem; font-weight: 600; text-transform: capitalize;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .sensor-icon { font-size: 1.3rem; }
+    .current-value {
+      font-size: 1.6rem; font-weight: 700; color: #63b3ed;
+    }
+    .current-unit { font-size: 0.75rem; color: #718096; }
+    .sensor-meta {
+      display: flex; gap: 1rem; margin-bottom: 0.6rem;
+      font-size: 0.72rem; color: #718096;
+    }
+    .sensor-meta span { display: flex; flex-direction: column; }
+    .sensor-meta strong { color: #a0aec0; font-size: 0.85rem; }
+    .anomaly-badge {
+      background: #fc8181; color: #1a202c;
+      font-size: 0.65rem; font-weight: 700; padding: 0.15rem 0.5rem;
+      border-radius: 999px; display: none;
+    }
+    .sensor-card.anomaly .anomaly-badge { display: inline; }
+    .chart-wrap { position: relative; height: 160px; }
+
+    /* ---- Alerts Panel ---- */
+    .alerts-panel {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 12px;
+      padding: 1.2rem;
+      margin-bottom: 1.5rem;
+    }
+    .alerts-panel h3 { font-size: 0.95rem; margin-bottom: 0.8rem; color: #fc8181; }
+    #alerts-list { max-height: 180px; overflow-y: auto; }
+    .alert-item {
+      display: flex; gap: 0.8rem; align-items: baseline;
+      padding: 0.4rem 0;
+      border-bottom: 1px solid #2d3748;
+      font-size: 0.8rem;
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-time { color: #718096; min-width: 80px; }
+    .alert-type { color: #fc8181; font-weight: 600; text-transform: capitalize; min-width: 90px; }
+    .alert-msg  { color: #e2e8f0; }
+    #no-alerts  { color: #4a5568; font-size: 0.85rem; text-align: center; padding: 1rem 0; }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 600px) {
+      .sensor-grid { grid-template-columns: 1fr; }
+      header { flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🌐 Fog &amp; Edge Computing — IoT Dashboard</h1>
+    <p>NCI MSc Cloud Computing | H9FECC | Real-time sensor monitoring</p>
+  </div>
+  <div id="conn-status">
+    <div id="conn-dot"></div>
+    <span id="conn-label">Connecting…</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Stats Bar -->
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="label">Total Readings</div>
+      <div class="value" id="stat-readings" style="color:#63b3ed">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Payloads Received</div>
+      <div class="value" id="stat-payloads" style="color:#68d391">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Anomalies Detected</div>
+      <div class="value" id="stat-anomalies" style="color:#fc8181">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Active Sensors</div>
+      <div class="value" id="stat-sensors" style="color:#f6e05e">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Last Update</div>
+      <div class="value" id="stat-last" style="color:#b794f4; font-size:0.95rem">—</div>
+    </div>
+  </div>
+
+  <!-- Sensor Cards -->
+  <div class="sensor-grid" id="sensor-grid">
+    <!-- Cards injected by JavaScript -->
+  </div>
+
+  <!-- Alerts Panel -->
+  <div class="alerts-panel">
+    <h3>⚠ Anomaly Alerts</h3>
+    <div id="alerts-list">
+      <div id="no-alerts">No anomalies detected yet.</div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ============================================================
+// Dashboard state
+// ============================================================
+const SENSOR_CONFIG = {
+  temperature: { icon: '🌡️', color: '#f6ad55', unit: '°C',    label: 'Temperature' },
+  humidity:    { icon: '💧', color: '#63b3ed', unit: '%RH',   label: 'Humidity'    },
+  co2:         { icon: '☁️', color: '#68d391', unit: 'ppm',   label: 'CO₂'         },
+  motion:      { icon: '🚶', color: '#fc8181', unit: 'state', label: 'Motion'      },
+  pressure:    { icon: '🔵', color: '#b794f4', unit: 'hPa',   label: 'Pressure'    },
+};
+
+const MAX_POINTS = 30;   // max data points on each chart
+
+const state = {
+  totalReadings:  0,
+  totalPayloads:  0,
+  totalAnomalies: 0,
+  activeSensors:  new Set(),
+  sensors: {},    // sensor_type -> { chart, data[] }
+};
+
+// ============================================================
+// DOM helpers
+// ============================================================
+function fmt(n, d = 1) {
+  return typeof n === 'number' ? n.toFixed(d) : '—';
+}
+
+function fmtTime(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  return d.toLocaleTimeString();
+}
+
+function ensureSensorCard(sensorType) {
+  if (state.sensors[sensorType]) return;
+  const meta = SENSOR_CONFIG[sensorType] || { icon: '📡', color: '#a0aec0', unit: '', label: sensorType };
+
+  const card = document.createElement('div');
+  card.className = 'sensor-card';
+  card.id = `card-${sensorType}`;
+  card.innerHTML = `
+    <div class="sensor-card-header">
+      <div class="sensor-name">
+        <span class="sensor-icon">${meta.icon}</span>
+        ${meta.label}
+        <span class="anomaly-badge">ANOMALY</span>
+      </div>
+      <div>
+        <span class="current-value" id="val-${sensorType}">—</span>
+        <span class="current-unit">${meta.unit}</span>
+      </div>
+    </div>
+    <div class="sensor-meta">
+      <span><span class="label">Mean</span><strong id="mean-${sensorType}">—</strong></span>
+      <span><span class="label">Min</span><strong id="min-${sensorType}">—</strong></span>
+      <span><span class="label">Max</span><strong id="max-${sensorType}">—</strong></span>
+      <span><span class="label">Count</span><strong id="count-${sensorType}">—</strong></span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart-${sensorType}"></canvas>
+    </div>
+  `;
+
+  document.getElementById('sensor-grid').appendChild(card);
+
+  // Build Chart.js line chart
+  const ctx = document.getElementById(`chart-${sensorType}`).getContext('2d');
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: meta.label,
+        data: [],
+        borderColor: meta.color,
+        backgroundColor: meta.color + '22',
+        borderWidth: 2,
+        pointRadius: 3,
+        pointHoverRadius: 5,
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      animation: { duration: 300 },
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          ticks: { color: '#718096', maxTicksLimit: 6, font: { size: 10 } },
+          grid: { color: '#2d3748' },
+        },
+        y: {
+          ticks: { color: '#718096', font: { size: 10 } },
+          grid: { color: '#2d3748' },
+        }
+      }
+    }
+  });
+
+  state.sensors[sensorType] = { chart, data: [] };
+}
+
+// ============================================================
+// Handle incoming SSE event
+// ============================================================
+function handleEvent(event) {
+  let msg;
+  try { msg = JSON.parse(event.data); } catch { return; }
+
+  if (msg.type === 'connected') return;
+
+  const { sensor_type, aggregate, has_anomaly, anomaly_count, timestamp, latest_value } = msg;
+  if (!sensor_type) return;
+
+  // Ensure card exists
+  ensureSensorCard(sensor_type);
+
+  const s = state.sensors[sensor_type];
+  const agg = aggregate || {};
+
+  // Push data point
+  s.data.push({ t: fmtTime(timestamp), v: latest_value });
+  if (s.data.length > MAX_POINTS) s.data.shift();
+
+  // Update chart
+  s.chart.data.labels = s.data.map(d => d.t);
+  s.chart.data.datasets[0].data = s.data.map(d => d.v);
+  s.chart.update();
+
+  // Update card fields
+  const card = document.getElementById(`card-${sensor_type}`);
+  if (card) {
+    card.classList.toggle('anomaly', !!has_anomaly);
+  }
+  const el = id => document.getElementById(id);
+  if (el(`val-${sensor_type}`))   el(`val-${sensor_type}`).textContent   = fmt(latest_value);
+  if (el(`mean-${sensor_type}`))  el(`mean-${sensor_type}`).textContent  = fmt(agg.mean);
+  if (el(`min-${sensor_type}`))   el(`min-${sensor_type}`).textContent   = fmt(agg.min);
+  if (el(`max-${sensor_type}`))   el(`max-${sensor_type}`).textContent   = fmt(agg.max);
+  if (el(`count-${sensor_type}`)) el(`count-${sensor_type}`).textContent = agg.count || '—';
+
+  // Update global stats
+  state.totalPayloads++;
+  state.totalReadings += (agg.count || 0);
+  if (has_anomaly) state.totalAnomalies += (anomaly_count || 1);
+  state.activeSensors.add(sensor_type);
+
+  el('stat-readings').textContent  = state.totalReadings;
+  el('stat-payloads').textContent  = state.totalPayloads;
+  el('stat-anomalies').textContent = state.totalAnomalies;
+  el('stat-sensors').textContent   = state.activeSensors.size;
+  el('stat-last').textContent      = fmtTime(timestamp);
+
+  // Anomaly alert
+  if (has_anomaly) {
+    addAlert(sensor_type, latest_value, timestamp, anomaly_count);
+  }
+}
+
+// ============================================================
+// Alerts
+// ============================================================
+function addAlert(type, value, ts, count) {
+  const meta = SENSOR_CONFIG[type] || { icon: '📡', unit: '' };
+  const noAlerts = document.getElementById('no-alerts');
+  if (noAlerts) noAlerts.remove();
+
+  const item = document.createElement('div');
+  item.className = 'alert-item';
+  item.innerHTML = `
+    <span class="alert-time">${fmtTime(ts)}</span>
+    <span class="alert-type">${meta.icon} ${type}</span>
+    <span class="alert-msg">Value ${typeof value === 'number' ? value.toFixed(2) : value} ${meta.unit} — ${count} anomaly(ies)</span>
+  `;
+  const list = document.getElementById('alerts-list');
+  list.insertBefore(item, list.firstChild);
+
+  // Keep list manageable
+  while (list.children.length > 20) list.removeChild(list.lastChild);
+}
+
+// ============================================================
+// SSE connection
+// ============================================================
+function connectSSE() {
+  const dot   = document.getElementById('conn-dot');
+  const label = document.getElementById('conn-label');
+  const es = new EventSource('/api/stream');
+
+  es.onopen = () => {
+    dot.classList.add('live');
+    label.textContent = 'Live';
+  };
+  es.onmessage = handleEvent;
+  es.onerror = () => {
+    dot.classList.remove('live');
+    label.textContent = 'Reconnecting…';
+    es.close();
+    setTimeout(connectSSE, 3000);
+  };
+}
+
+// ============================================================
+// Bootstrap — load existing stats from REST, then open SSE
+// ============================================================
+async function bootstrap() {
+  try {
+    const resp = await fetch('/api/stats');
+    const stats = await resp.json();
+    for (const [type, s] of Object.entries(stats)) {
+      ensureSensorCard(type);
+      state.activeSensors.add(type);
+      const el = id => document.getElementById(id);
+      if (el(`mean-${type}`))  el(`mean-${type}`).textContent  = fmt(s.overall_mean);
+      if (el(`min-${type}`))   el(`min-${type}`).textContent   = fmt(s.overall_min);
+      if (el(`max-${type}`))   el(`max-${type}`).textContent   = fmt(s.overall_max);
+      if (el(`count-${type}`)) el(`count-${type}`).textContent = s.total_readings;
+      state.totalReadings  += (s.total_readings  || 0);
+      state.totalPayloads  += (s.total_payloads  || 0);
+      state.totalAnomalies += (s.total_anomalies || 0);
+    }
+    document.getElementById('stat-readings').textContent  = state.totalReadings;
+    document.getElementById('stat-payloads').textContent  = state.totalPayloads;
+    document.getElementById('stat-anomalies').textContent = state.totalAnomalies;
+    document.getElementById('stat-sensors').textContent   = state.activeSensors.size;
+  } catch (e) {
+    console.warn('Could not load initial stats:', e);
+  }
+  connectSSE();
+}
+
+bootstrap();
+</script>
+</body>
+</html>

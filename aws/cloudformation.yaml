@@ -1,0 +1,108 @@
+# ============================================================
+# AWS CloudFormation — Fog & Edge Computing Backend Stack
+# Creates: SQS Queue, DynamoDB Table, ECS Cluster, IAM Role
+# Deploy: aws cloudformation deploy --template-file aws/cloudformation.yaml
+#         --stack-name fog-edge-stack --capabilities CAPABILITY_IAM
+# ============================================================
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Fog and Edge Computing Backend — NCI H9FECC"
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, prod]
+
+Resources:
+
+  # ---- SQS Queue (scalable ingestion buffer) ----------------
+  SensorDataQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "fog-edge-sensor-data-${Environment}"
+      VisibilityTimeout: 60
+      MessageRetentionPeriod: 86400    # 24 hours
+      ReceiveMessageWaitTimeSeconds: 5  # long polling
+
+  # ---- DynamoDB Table (sensor payload storage) -------------
+  SensorDataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "fog-edge-sensor-data-${Environment}"
+      BillingMode: PAY_PER_REQUEST    # serverless / auto-scaling
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+        - AttributeName: sensor_type
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: sensor_type-index
+          KeySchema:
+            - AttributeName: sensor_type
+              KeyType: HASH
+            - AttributeName: sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # ---- IAM Role for ECS Tasks --------------------------------
+  ECSTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "fog-edge-ecs-task-role-${Environment}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: FogEdgePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt SensorDataQueue.Arn
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                Resource:
+                  - !GetAtt SensorDataTable.Arn
+                  - !Sub "${SensorDataTable.Arn}/index/*"
+
+  # ---- ECS Cluster ------------------------------------------
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub "fog-edge-cluster-${Environment}"
+      CapacityProviders:
+        - FARGATE
+        - FARGATE_SPOT
+
+Outputs:
+  SQSQueueUrl:
+    Description: "SQS Queue URL — paste into config.yaml > aws.sqs_queue_url"
+    Value: !Ref SensorDataQueue
+  DynamoDBTable:
+    Description: "DynamoDB Table Name"
+    Value: !Ref SensorDataTable
+  ECSCluster:
+    Description: "ECS Cluster Name"
+    Value: !Ref ECSCluster

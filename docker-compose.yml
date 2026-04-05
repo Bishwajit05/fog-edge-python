@@ -1,0 +1,58 @@
+# ============================================================
+# Fog and Edge Computing Project - Docker Compose
+# Starts: backend, fog_node, and sensors as separate services
+# ============================================================
+
+version: "3.9"
+
+services:
+
+  # ---- Cloud Backend ----------------------------------------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: fog-edge-backend
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./backend/data:/app/backend/data   # persist SQLite DB
+    environment:
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ---- Fog Node ---------------------------------------------
+  fog_node:
+    build:
+      context: .
+      dockerfile: Dockerfile.fog
+    container_name: fog-edge-fognode
+    ports:
+      - "5001:5001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Override backend URL to use Docker service name
+      - BACKEND_URL=http://backend:5000/api/ingest
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---- Sensor Layer -----------------------------------------
+  sensors:
+    build:
+      context: .
+      dockerfile: Dockerfile.sensors
+    container_name: fog-edge-sensors
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Override fog node URL to use Docker service name
+      - FOG_URL=http://fog_node:5001/api/sensor
+    depends_on:
+      - fog_node
+    restart: unless-stopped

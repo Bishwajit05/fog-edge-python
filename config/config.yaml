@@ -1,0 +1,82 @@
+# ============================================================
+# Fog and Edge Computing Project - Global Configuration
+# NCI MSc Cloud Computing | H9FECC
+# ============================================================
+
+sensors:
+  temperature:
+    enabled: true
+    unit: "Celsius"
+    frequency: 3        # seconds between readings
+    dispatch_rate: 9    # seconds between dispatches to fog node
+    min_value: -10.0
+    max_value: 45.0
+    anomaly_threshold: 40.0   # alert if above this
+
+  humidity:
+    enabled: true
+    unit: "%RH"
+    frequency: 4
+    dispatch_rate: 12
+    min_value: 10.0
+    max_value: 100.0
+    anomaly_threshold: 90.0
+
+  co2:
+    enabled: true
+    unit: "ppm"
+    frequency: 5
+    dispatch_rate: 15
+    min_value: 300.0
+    max_value: 2000.0
+    anomaly_threshold: 1500.0
+
+  motion:
+    enabled: true
+    unit: "boolean"
+    frequency: 2
+    dispatch_rate: 6
+    min_value: 0
+    max_value: 1
+    anomaly_threshold: 1       # any motion is an "alert"
+
+  pressure:
+    enabled: true
+    unit: "hPa"
+    frequency: 6
+    dispatch_rate: 18
+    min_value: 950.0
+    max_value: 1050.0
+    anomaly_threshold: 1040.0
+
+fog_node:
+  host: "0.0.0.0"
+  port: 5001
+  processing:
+    window_size: 5             # number of readings to aggregate
+    enable_anomaly_detection: true
+    enable_aggregation: true
+  dispatch:
+    backend_url: "http://localhost:5000/api/ingest"
+    use_aws_sqs: false         # set true to use AWS SQS instead
+    retry_attempts: 3
+    retry_delay: 2             # seconds
+
+backend:
+  host: "0.0.0.0"
+  port: 5000
+  storage:
+    type: "sqlite"             # "sqlite" or "dynamodb"
+    sqlite_path: "backend/data/sensor_data.db"
+    dynamodb_table: "fog-edge-sensor-data"
+    dynamodb_region: "eu-west-1"
+  queue:
+    type: "local"              # "local" or "sqs"
+    sqs_queue_url: ""          # fill in for AWS deployment
+    poll_interval: 2           # seconds between queue polls
+
+aws:
+  region: "eu-west-1"
+  sqs_queue_url: ""
+  dynamodb_table: "fog-edge-sensor-data"
+  ecs_cluster: "fog-edge-cluster"
