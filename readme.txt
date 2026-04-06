@@ -4,7 +4,6 @@
 ================================================================
 
 STUDENT: Bishwajit
-COURSE : MSc Cloud Computing (MSCCLOUD1)
 
 OVERVIEW
 --------
